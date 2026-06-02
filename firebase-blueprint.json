@@ -1,0 +1,219 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "System users (admins and staff)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "staff"] }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Student record",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string" },
+        "grade": { "type": "string" },
+        "section": { "type": "string" },
+        "fatherPhone": { "type": "string" },
+        "motherPhone": { "type": "string" },
+        "relativePhone": { "type": "string" },
+        "totalFees": { "type": "number" },
+        "paidFees": { "type": "number" },
+        "isDeleted": { "type": "boolean" }
+      }
+    },
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Teacher record (in teachers collection or employees collection)",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "fullNameQuad": { "type": "string" },
+        "type": { "type": "string" },
+        "phone": { "type": "string" },
+        "phone2": { "type": "string" },
+        "dob": { "type": "string" },
+        "address": { "type": "string" },
+        "subjects": { "type": "array" },
+        "accountEmail": { "type": "string" },
+        "monthlySalary": { "type": "number" },
+        "salaryPerGrade": { "type": "object" },
+        "assignedGrades": { "type": "array" },
+        "assignedSections": { "type": "array" },
+        "documents": { "type": "object" },
+        "isDeleted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "Receipt": {
+      "title": "Receipt",
+      "description": "Financial receipt (income or expense)",
+      "type": "object",
+      "properties": {
+        "uniqueNumber": { "type": "string" },
+        "type": { "type": "string", "enum": ["income", "expense", "salary", "fee"] },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "format": "date-time" },
+        "category": { "type": "string" },
+        "description": { "type": "string" }
+      }
+    },
+    "AuditLog": {
+      "title": "Audit Log",
+      "description": "Traceability for all system operations",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "operation": { "type": "string" },
+        "collection": { "type": "string" },
+        "docId": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      }
+    },
+    "Grade": {
+      "title": "Grade",
+      "description": "Grade and section definition",
+      "type": "object",
+      "properties": {
+        "grade": { "type": "string" },
+        "section": { "type": "string" },
+        "studentCount": { "type": "number" },
+        "subjects": { "type": "array" }
+      },
+      "required": ["grade", "section"]
+    },
+    "ScheduleSettings": {
+      "title": "Schedule Settings",
+      "description": "Configuration for the timetable generator",
+      "type": "object",
+      "properties": {
+        "workingDays": { "type": "array" },
+        "periodsPerDay": { "type": "number" },
+        "periodTimes": { "type": "array" },
+        "allowGaps": { "type": "boolean" },
+        "strictness": { "type": "string", "enum": ["low", "medium", "high"] }
+      }
+    },
+    "WeeklySchedule": {
+      "title": "Weekly Schedule",
+      "description": "A versioned weekly schedule",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "academicYear": { "type": "string" },
+        "term": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "slots": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "GradeSubjectMapping": {
+      "title": "Grade Subject Mapping",
+      "description": "Defines which subjects are taught in each grade level",
+      "type": "object",
+      "properties": {
+        "gradeLevel": { "type": "string" },
+        "subjects": { "type": "array" }
+      }
+    },
+    "Schedule": {
+      "title": "Schedule",
+      "description": "Weekly schedule for a grade/section",
+      "type": "object",
+      "properties": {
+        "grade": { "type": "string" },
+        "section": { "type": "string" },
+        "schedule": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    },
+    "TeacherAttendance": {
+      "title": "Teacher Attendance",
+      "description": "Log of teacher presence in classes",
+      "type": "object",
+      "properties": {
+        "teacherName": { "type": "string" },
+        "grade": { "type": "string" },
+        "section": { "type": "string" },
+        "subject": { "type": "string" },
+        "period": { "type": "number" },
+        "status": { "type": "string", "enum": ["present", "absent"] },
+        "date": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile data"
+    },
+    "/students/{studentId}": {
+      "schema": "Student",
+      "description": "Student records"
+    },
+    "/teachers/{teacherId}": {
+      "schema": "Teacher",
+      "description": "True teachers records"
+    },
+    "/employees/{employeeId}": {
+      "schema": "Teacher",
+      "description": "Administrative and other staff records"
+    },
+    "/grades/{gradeId}": {
+      "schema": "Grade",
+      "description": "Grade and section records"
+    },
+    "/weekly_schedules/{scheduleId}": {
+      "schema": "WeeklySchedule",
+      "description": "Advanced versioned weekly schedules"
+    },
+    "/schedule_settings/{id}": {
+      "schema": "ScheduleSettings",
+      "description": "Global schedule configuration"
+    },
+    "/grade_subject_mappings/{id}": {
+      "schema": "GradeSubjectMapping",
+      "description": "Grade-subject relationship definitions"
+    },
+    "/teacher_availability/{teacherId}": {
+      "schema": "object",
+      "description": "Teacher availability matrix"
+    },
+    "/schedules/{scheduleId}": {
+      "schema": "Schedule",
+      "description": "Weekly schedules"
+    },
+    "/teacherAttendance/{attendanceId}": {
+      "schema": "TeacherAttendance",
+      "description": "Teacher attendance logs"
+    },
+    "/archivedGrades/{archivedId}": {
+      "schema": "Grade",
+      "description": "Archived grade snapshots"
+    },
+    "/system/settings": {
+      "schema": "object",
+      "description": "Global application settings"
+    },
+    "/receipts/{receiptId}": {
+      "schema": "Receipt",
+      "description": "Financial receipts"
+    },
+    "/expenses/{expenseId}": {
+      "schema": "Receipt",
+      "description": "Expense records (mirrored in receipts)"
+    },
+    "/auditLogs/{logId}": {
+      "schema": "AuditLog",
+      "description": "Transaction logs"
+    }
+  }
+}

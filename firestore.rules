@@ -1,0 +1,257 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // --- TOP PRIORITY EMERGENCY RULES ---
+    match /examHalls/{allPaths=**} {
+      allow read, write: if true;
+    }
+    match /auditLogs/{allPaths=**} {
+      allow read, write: if true;
+    }
+    match /student_exam_assignments/{allPaths=**} {
+      allow read, write: if true;
+    }
+    match /exam_hall_students/{allPaths=**} {
+      allow read, write: if true;
+    }
+
+    // --- Helpers ---
+    
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.uid == 'igV0tdnUcaMj2KKyNV1kf5mbSWo2' ||
+        (request.auth.token.get('email', '').lower() == 'tatwantatwan@gmail.com') ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+ 
+    function isStaff() {
+      return isSignedIn() && (
+        isAdmin() ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'staff', 'principal', 'accountant'])
+      );
+    }
+
+    function isAccountant() {
+      return isAdmin() || (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+                          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get(['pagePermissions', 'financials', 'view'], false) == true);
+    }
+
+    // --- Entity Validations ---
+    
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role']) &&
+             data.email is string && data.email.size() <= 200 &&
+             data.role in ['admin', 'staff', 'principal', 'accountant', 'viewer'];
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll(['fullName', 'grade', 'section', 'fatherPhone', 'totalFees', 'paidFees', 'status', 'isDeleted', 'createdAt', 'updatedAt']) &&
+             data.fullName is string && data.fullName.size() <= 200 &&
+             data.grade is string && data.grade.size() <= 60 &&
+             data.section is string && data.section.size() <= 20 &&
+             data.totalFees is number && data.totalFees >= 0 &&
+             data.paidFees is number && data.paidFees >= 0 &&
+             data.status in ['studying', 'passed', 'failed', 'completed', 'attempts', 'affiliation', 'transferred', 'graduated'] &&
+             data.isDeleted is bool &&
+             (data.get('examNumber', null) == null || (data.examNumber is string && data.examNumber.size() <= 100)) &&
+             (data.get('seatNumber', null) == null || (data.seatNumber is string && data.seatNumber.size() <= 100)) &&
+             (data.get('documents', null) == null || data.documents is map);
+    }
+
+    function isValidStaff(data) {
+      return data.keys().hasAll(['isDeleted', 'createdAt', 'updatedAt']) &&
+             (data.get('fullNameQuad', null) == null || (data.fullNameQuad is string && data.fullNameQuad.size() <= 200)) &&
+             (data.get('name', null) == null || (data.name is string && data.name.size() <= 200)) &&
+             (data.get('type', null) == null || data.type in ['teacher', 'administrative', 'service', 'artisan', 'employee']) &&
+             (data.get('salaryPerGrade', null) == null || data.salaryPerGrade is map) &&
+             (data.get('monthlySalary', null) == null || data.monthlySalary is number) &&
+             data.isDeleted is bool;
+    }
+
+    function isValidUniqueness(data) {
+      return data.keys().hasAll(['studentId', 'fullName', 'type', 'createdAt']) &&
+             data.studentId is string &&
+             data.fullName is string &&
+             data.type in ['examNumber', 'seatNumber'];
+    }
+
+    // --- Rules ---
+
+    match /uniqueness_registry/{id} {
+      allow read: if isStaff();
+      allow create, update: if isStaff() && isValidUniqueness(incoming());
+      allow delete: if isStaff();
+    }
+
+    function isValidReceipt(data) {
+      return data.keys().hasAll(['uniqueNumber', 'type', 'amount', 'date', 'category', 'description', 'isDeleted', 'createdAt']) &&
+             data.uniqueNumber is string &&
+             data.type in ['income', 'expense', 'salary', 'fee'] &&
+             data.amount is number &&
+             data.isDeleted is bool;
+    }
+
+    function isValidGrade(data) {
+      // Allow partial updates during count recalculation
+      return (data.keys().hasAll(['grade', 'section', 'studentCount']) || data.keys().hasOnly(['studentCount'])) &&
+             (data.get('grade', 'valid') is string) &&
+             (data.get('section', 'valid') is string) &&
+             data.studentCount is number;
+    }
+
+    function isValidSchedule(data) {
+      return data.keys().hasAll(['grade', 'section', 'schedule']) &&
+             data.grade is string &&
+             data.section is string &&
+             data.schedule is map;
+    }
+
+    function isValidTeacherAttendance(data) {
+      return data.keys().hasAll(['teacherId', 'teacherName', 'grade', 'section', 'subject', 'period', 'status', 'date', 'month', 'year', 'createdAt']) &&
+             data.teacherId is string &&
+             data.teacherName is string &&
+             data.grade is string &&
+             data.section is string &&
+             data.subject is string &&
+             data.period is number &&
+             data.month is number &&
+             data.year is number &&
+             data.status in ['present', 'absent'];
+    }
+
+    function isValidExamHall(data) {
+      return data.keys().hasAll(['name', 'maxStudents', 'rows', 'columns', 'sources', 'students']) &&
+             data.name is string && data.name.size() > 0 &&
+             data.maxStudents is number &&
+             data.rows is number &&
+             data.columns is number &&
+             data.sources is list &&
+             data.students is list;
+    }
+
+    // --- Rules ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if (isAdmin() || (isSignedIn() && request.auth.uid == userId && request.auth.token.get('email', '').lower() == 'tatwantatwan@gmail.com')) && isValidUserProfile(incoming());
+      allow update: if isSignedIn() && (
+        (request.auth.uid == userId && incoming().role == existing().role && incoming().uid == existing().uid) ||
+        isAdmin()
+      ) && isValidUserProfile(incoming());
+      allow delete: if isAdmin();
+    }
+
+    match /students/{studentId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidStudent(incoming()) && incoming().createdAt == request.time;
+      allow update: if isStaff() && (
+        isAdmin() ||
+        (incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'grade', 'section', 'fatherPhone', 'motherPhone', 'relativePhone', 'notes', 'updatedAt', 'photoUrl', 'documents', 'paidFees', 'isDeleted', 'isArchived', 'archiveYear']))
+      ) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    match /teachers/{teacherId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidStaff(incoming()) && incoming().createdAt == request.time;
+      allow update: if isStaff() && (
+        isAdmin() ||
+        (isValidStaff(incoming()) && (incoming().diff(existing()).affectedKeys().hasOnly(['fullNameQuad', 'name', 'phone', 'phone2', 'dob', 'address', 'subjects', 'assignedGrades', 'assignedSections', 'documents', 'updatedAt', 'isDeleted', 'accountEmail', 'monthlySalary', 'salaryPerGrade', 'effectiveDate', 'constraints'])))
+      ) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+      
+      match /salary_config_history/{historyId} {
+        allow read: if isStaff();
+        allow create: if isStaff();
+        allow delete: if isAdmin();
+      }
+    }
+
+    match /employees/{employeeId} {
+      allow read, write: if isAdmin();
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidStaff(incoming()) && incoming().createdAt == request.time;
+      allow update: if isStaff() && (
+        isAdmin() ||
+        (isValidStaff(incoming()) && (incoming().diff(existing()).affectedKeys().hasOnly(['fullNameQuad', 'name', 'phone', 'phone2', 'dob', 'address', 'type', 'documents', 'updatedAt', 'isDeleted', 'accountEmail', 'monthlySalary', 'salaryPerGrade', 'effectiveDate'])))
+      ) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+
+      match /salary_config_history/{historyId} {
+        allow read: if isStaff();
+        allow create: if isStaff();
+        allow delete: if isAdmin();
+      }
+    }
+
+    match /grades/{gradeId} {
+      allow read: if isSignedIn();
+      allow create: if isStaff() && isValidGrade(incoming()) && isValidId(gradeId);
+      allow update: if isStaff() && (isAdmin() || isValidGrade(incoming()));
+      allow delete: if isAdmin();
+    }
+
+    match /receipts/{receiptId} {
+      allow read: if isStaff();
+      allow create: if isAccountant() && isValidReceipt(incoming()) && 
+                    (incoming().type != 'fee' || exists(/databases/$(database)/documents/students/$(incoming().relatedId)));
+      allow update, delete: if isAdmin();
+    }
+    
+    match /teacherAttendance/{attendanceId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidTeacherAttendance(incoming());
+      allow update, delete: if isStaff();
+    }
+
+    match /archivedGrades/{archivedId} {
+      allow read: if isStaff();
+      allow create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    match /system/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /notifications/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // Missing collections for maintenance/legacy
+    match /financial_movements/{id} { allow read, write: if isAdmin(); }
+    match /expenses/{id} { allow read, write: if isAdmin(); }
+    match /installments/{id} { allow read, write: if isAdmin(); }
+    match /salary_payments/{id} { allow read, write: if isAdmin(); }
+    match /archives/{id} { allow read, write: if isAdmin(); }
+    match /grade_subject_mappings/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+
+  }
+}

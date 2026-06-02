@@ -1,0 +1,16 @@
+{
+  "name": "ثانوية تطوان الاهلية",
+  "description": "نظام إدارة مدرسة ثانوية تطوان الأهلية للبنين.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API",
+    "PWA",
+    "Firebase Firestore",
+    "Firebase Auth",
+    "Firebase Storage",
+    "PDF Generation"
+  ]
+}
